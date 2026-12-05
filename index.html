@@ -159,6 +159,15 @@
 .btn-ok { color:var(--ok); }
 .linha-form { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; align-items:end; margin-bottom:12px; }
 .linha-form .largo { grid-column:1 / -1; }
+/* filtros por cima das tabelas */
+.linha-filtros { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px; }
+.linha-filtros input[type="search"] { flex:1 1 220px; width:auto; }
+.linha-filtros select { width:auto; min-width:170px; }
+.linha-filtros [hidden] { display:none; }
+#black-screen .filtro-check { display:flex; align-items:center; gap:6px; margin:0; cursor:pointer; color:var(--text); }
+#black-screen .filtro-check input { width:auto; }
+.nome-edit { display:flex; gap:6px; align-items:center; }
+.nome-edit input { min-width:130px; }
 .msg-erro { color:var(--danger); font-size:13px; margin-top:8px; }
 
 
@@ -405,7 +414,7 @@ td .btn + .btn { margin-left:6px; }
         -->
         <div class="tabela-wrap">
           <table>
-            <thead><tr><th>Início</th><th>Fim</th><th>Dias úteis</th><th>Estado</th><th>Justificação do chefe</th><th></th></tr></thead>
+            <thead><tr><th>Início</th><th>Fim</th><th>Dias úteis</th><th>Estado</th><th id="th-just-meus">Justificação do chefe</th><th></th></tr></thead>
             <tbody id="tab-meus-pedidos"></tbody>
           </table>
         </div>
@@ -426,6 +435,12 @@ td .btn + .btn { margin-left:6px; }
             <option value="Recusado">Recusado</option>
             <option value="Cancelado">Cancelado</option>
           </select>
+        </div>
+        <!-- Filtros (feitos na página, sem ir à base de dados). Os dois últimos são só do Admin. -->
+        <div class="linha-filtros">
+          <input type="search" id="filtro-eq-texto" placeholder="Pesquisar pelo nome..." maxlength="60" aria-label="Pesquisar pedidos pelo nome">
+          <select id="filtro-eq-dep" data-roles="Admin" aria-label="Filtrar pedidos por departamento"><option value="">Todos os departamentos</option></select>
+          <label class="filtro-check" data-roles="Admin"><input type="checkbox" id="filtro-so-chefes"> Só pedidos de chefes</label>
         </div>
         <!--
           🗄️ BD: pedidos_ferias dos colaboradores:
@@ -608,6 +623,14 @@ td .btn + .btn { margin-left:6px; }
 
       <div class="cartao">
         <h2>Todos os utilizadores</h2>
+        <!-- Filtros (feitos na página, sem ir à base de dados) -->
+        <div class="linha-filtros">
+          <input type="search" id="filtro-ut-texto" placeholder="Pesquisar por nome ou email..." maxlength="60" aria-label="Pesquisar utilizadores">
+          <select id="filtro-ut-dep" aria-label="Filtrar por departamento"><option value="">Todos os departamentos</option></select>
+          <select id="filtro-ut-cargo" aria-label="Filtrar por cargo">
+            <option value="">Todos os cargos</option><option>Admin</option><option>Chefe</option><option>Colaborador</option>
+          </select>
+        </div>
         <!--
           🗄️ BD: utilizadores (id, nome, email, cargo, departamento_id, dias_totais_ano, dias_disponiveis)
           🔌 UI.renderUtilizadores(utilizadores, departamentos)
@@ -676,6 +699,29 @@ function badge(estado) {
   const cls = String(estado || '').toLowerCase().replace(/[^a-z]/g, '');
   return '<span class="badge e-' + cls + '">' + esc(estado) + '</span>';
 }
+// Redesenha uma zona (ex.: uma tabela) SEM perder o que a pessoa estava a escrever nos campos com id.
+// Útil quando a página recarrega sozinha (tempo real) enquanto alguém escreve uma justificação.
+function preservar(zona, desenhar) {
+  const el = $(zona), antes = {};
+  // só guarda os campos que a pessoa MEXEU (valor diferente do que a página tinha desenhado)
+  $$('input[id], textarea[id], select[id]', el).forEach((c) => {
+    const mexeu = c.tagName === 'SELECT' ? $$('option', c).some((o) => o.selected !== o.defaultSelected)
+      : c.type === 'checkbox' ? c.checked !== c.defaultChecked : c.value !== c.defaultValue;
+    if (mexeu) antes[c.id] = c.type === 'checkbox' ? c.checked : c.value;
+  });
+  const foco = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
+  const focoId = foco && foco.id, ini = foco && foco.selectionStart, fim = foco && foco.selectionEnd;
+  desenhar();
+  Object.keys(antes).forEach((id) => {
+    const c = document.getElementById(id);
+    if (!c || !el.contains(c)) return;
+    if (c.type === 'checkbox') c.checked = antes[id]; else c.value = antes[id];
+  });
+  if (focoId) {
+    const c = document.getElementById(focoId);
+    if (c) { c.focus(); try { if (ini != null) c.setSelectionRange(ini, fim); } catch (e) {} }
+  }
+}
 // Mostra a tabela ou a frase "não há nada" conforme haja linhas
 function mostrarVazio(idTabela, idVazio, n) { $(idVazio).hidden = n > 0; $(idTabela).closest('table').hidden = n === 0; }
 function mostrarErro(id, texto) { const e = $(id); e.textContent = texto || ''; e.hidden = !texto; }
@@ -705,7 +751,7 @@ UI.toast = function (texto, tipo) {
 };
 
 /* ---------- Ações: o app.js define o que cada uma faz ---------- */
-const NOMES_ACOES = ['criarPedido', 'cancelarPedido', 'decidirPedido', 'criarPedidoMaisDias', 'decidirMaisDias',
+const NOMES_ACOES = ['criarPedido', 'cancelarPedido', 'cancelarPedidoEquipa', 'decidirPedido', 'criarPedidoMaisDias', 'decidirMaisDias',
   'criarDepartamento', 'definirChefe', 'apagarDepartamento', 'criarUtilizador', 'atualizarUtilizador',
   'apagarUtilizador', 'verComo', 'sairVerComo', 'marcarNotificacaoLida', 'marcarTodasLidas'];
 UI.acoes = {};
@@ -729,7 +775,7 @@ function executar(nome, ...args) {
 }
 
 // As outras partes (colaborador, chefe, admin) vão buscar as ajudas aqui.
-UI.h = { esc, $, $$, pad, iso, hojeISO, fmt, fmtHora, parte, primeiroNome, badge, mostrarVazio, mostrarErro, opcoes, executar };
+UI.h = { esc, $, $$, pad, iso, hojeISO, fmt, fmtHora, parte, primeiroNome, badge, mostrarVazio, mostrarErro, opcoes, executar, preservar };
 
 // Cada parte regista aqui o que deve limpar no logout
 UI.aoLimpar = [];
@@ -768,6 +814,8 @@ UI.configurarPerfil = function (perfil, opcoesPerfil) {
   $('#user-cargo').textContent = cargo || '';
   // data-roles="Admin Chefe" = só esses cargos veem o elemento
   $$('[data-roles]').forEach((e) => { e.hidden = e.dataset.roles.split(' ').indexOf(cargo) === -1; });
+  // Os pedidos de um Chefe são decididos pelo RH (Admin); os dos colaboradores, pelo chefe
+  $('#th-just-meus').textContent = cargo === 'Chefe' ? 'Justificação do RH' : 'Justificação do chefe';
   $('#banner-ver-como').hidden = !o.verComo;
   if (o.verComo) { $('#ver-como-nome').textContent = (perfil.nome || '') + ' (' + cargo + ')'; $('.ver-como').hidden = true; }
   mostrarPainel(cargo === 'Colaborador' ? 'painel-ferias' : 'painel-equipa');
@@ -945,30 +993,51 @@ UI.aoLimpar.push(() => { $('#tab-meus-pedidos').innerHTML = ''; });
    Ações que o app.js define:    UI.acoes.decidirPedido   UI.acoes.criarPedidoMaisDias
    ════════════════════════════════════════════════════════════════════════════ */
 const UI = window.UI;
-const { $, esc, fmt, fmtHora, badge, mostrarVazio, mostrarErro, opcoes, executar } = UI.h;
+const { $, esc, fmt, fmtHora, badge, mostrarVazio, mostrarErro, opcoes, executar, hojeISO, preservar } = UI.h;
 
 /* ---------- Pedidos da equipa ---------- */
 let ultimaEquipa = [];
 
-// lista = [{ id, utilizador_id, nome, data_inicio, data_fim, estado, justificacao, data_submissao }]
+// lista = [{ id, utilizador_id, nome, cargo, departamento_id, data_inicio, data_fim, estado, justificacao, data_submissao }]
 UI.renderPedidosEquipa = function (lista) {
   if (lista) ultimaEquipa = lista;
-  const f = $('#filtro-estado').value;       // o filtro "Pendente / Aceite..." é feito aqui, sem ir à base de dados
-  const vis = ultimaEquipa.filter((p) => !f || p.estado === f);
-  $('#tab-equipa').innerHTML = vis.map((p) => {
-    const decisao = p.estado === 'Pendente'
-      ? '<button class="btn btn-pequeno btn-ok" type="button" data-acao="decidir-pedido" data-estado="Aceite" data-id="' + esc(p.id) + '">Aceitar</button>' +
-        '<button class="btn btn-pequeno btn-perigo" type="button" data-acao="decidir-pedido" data-estado="Recusado" data-id="' + esc(p.id) + '">Recusar</button>'
-      : '';
-    const just = p.estado === 'Pendente'
-      ? '<input type="text" id="just-' + esc(p.id) + '" placeholder="Justificação (obrigatória)" maxlength="300" aria-label="Justificação">'
-      : esc(p.justificacao || '—');
-    return '<tr><td>' + esc(p.nome) + '</td><td>' + fmt(p.data_inicio) + '</td><td>' + fmt(p.data_fim) + '</td><td>' + UI.diasUteis(p.data_inicio, p.data_fim) + '</td>' +
-      '<td>' + badge(p.estado) + '</td><td>' + just + '</td><td>' + decisao + '</td></tr>';
-  }).join('');
+  // Os filtros são feitos aqui, sem ir à base de dados
+  const f = $('#filtro-estado').value;
+  const texto = $('#filtro-eq-texto').value.trim().toLowerCase();
+  const souAdmin = UI.perfil && UI.perfil.cargo === 'Admin';           // os 2 filtros abaixo só existem para o Admin
+  const dep = souAdmin ? $('#filtro-eq-dep').value : '';
+  const soChefes = souAdmin && $('#filtro-so-chefes').checked;
+  const vis = ultimaEquipa.filter((p) =>
+    (!f || p.estado === f) &&
+    (!texto || String(p.nome || '').toLowerCase().includes(texto)) &&
+    (!dep || String(p.departamento_id) === dep) &&
+    (!soChefes || p.cargo === 'Chefe'));
+  const hoje = hojeISO();
+  // preservar(): se a página recarregar sozinha, o que estás a escrever numa justificação não se perde
+  preservar('#tab-equipa', () => {
+    $('#tab-equipa').innerHTML = vis.map((p) => {
+      const pendente = p.estado === 'Pendente';
+      // um pedido já Aceite ainda pode ser cancelado enquanto as férias não tiverem começado
+      const cancelavel = p.estado === 'Aceite' && p.data_inicio > hoje;
+      const decisao = pendente
+        ? '<button class="btn btn-pequeno btn-ok" type="button" data-acao="decidir-pedido" data-estado="Aceite" data-id="' + esc(p.id) + '">Aceitar</button>' +
+          '<button class="btn btn-pequeno btn-perigo" type="button" data-acao="decidir-pedido" data-estado="Recusado" data-id="' + esc(p.id) + '">Recusar</button>'
+        : cancelavel
+          ? '<button class="btn btn-pequeno btn-perigo" type="button" data-acao="cancelar-aceite" data-id="' + esc(p.id) + '">Cancelar férias</button>'
+          : '';
+      const just = pendente
+        ? '<input type="text" id="just-' + esc(p.id) + '" placeholder="Justificação (obrigatória)" maxlength="300" aria-label="Justificação">'
+        : cancelavel
+          ? esc(p.justificacao || '—') + '<br><input type="text" id="just-' + esc(p.id) + '" placeholder="Motivo do cancelamento (obrigatório)" maxlength="300" aria-label="Motivo do cancelamento">'
+          : esc(p.justificacao || '—');
+      return '<tr><td>' + esc(p.nome) + '</td><td>' + fmt(p.data_inicio) + '</td><td>' + fmt(p.data_fim) + '</td><td>' + UI.diasUteis(p.data_inicio, p.data_fim) + '</td>' +
+        '<td>' + badge(p.estado) + '</td><td>' + just + '</td><td>' + decisao + '</td></tr>';
+    }).join('');
+  });
   mostrarVazio('#tab-equipa', '#vazio-equipa', vis.length);
 };
-$('#filtro-estado').addEventListener('change', () => UI.renderPedidosEquipa());
+['#filtro-estado', '#filtro-eq-dep', '#filtro-so-chefes'].forEach((s) => $(s).addEventListener('change', () => UI.renderPedidosEquipa()));
+$('#filtro-eq-texto').addEventListener('input', () => UI.renderPedidosEquipa());
 
 // Aceitar / Recusar: a justificação é obrigatória (está assim no ER)
 document.addEventListener('click', (ev) => {
@@ -978,6 +1047,16 @@ document.addEventListener('click', (ev) => {
   const campo = $('#just-' + id), just = campo ? campo.value.trim() : '';
   if (!just) { UI.toast('Escreve a justificação antes de decidir.', 'erro'); if (campo) campo.focus(); return; }
   executar('decidirPedido', id, b.dataset.estado, just);
+});
+
+// Cancelar férias já aceites (chefe do departamento ou Admin): o motivo é obrigatório e os dias voltam ao colaborador
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-acao="cancelar-aceite"]');
+  if (!b) return;
+  const id = Number(b.dataset.id);
+  const campo = $('#just-' + id), motivo = campo ? campo.value.trim() : '';
+  if (!motivo) { UI.toast('Escreve o motivo do cancelamento.', 'erro'); if (campo) campo.focus(); return; }
+  if (confirm('Cancelar estas férias já aceites? Os dias voltam ao colaborador.')) executar('cancelarPedidoEquipa', id, motivo);
 });
 
 /* ---------- Pedir mais dias ---------- */
@@ -1030,7 +1109,7 @@ UI.aoLimpar.push(() => {
                                  apagarUtilizador, verComo, sairVerComo
    ════════════════════════════════════════════════════════════════════════════ */
 const UI = window.UI;
-const { $, esc, fmtHora, badge, mostrarVazio, mostrarErro, opcoes, executar } = UI.h;
+const { $, esc, fmtHora, badge, mostrarVazio, mostrarErro, opcoes, executar, preservar } = UI.h;
 
 /* ---------- Pedidos de mais dias ---------- */
 // lista = [{ id, nome_chefe, nome_colaborador, dias_ajuste, justificacao, estado, data_pedido }]
@@ -1072,22 +1151,49 @@ UI.preencherSelectDepartamentos = function (lista) {
   $('#cal-departamento').innerHTML = opcoes(lista, 'id', 'nome');
   if (atual) $('#cal-departamento').value = atual;
   $('#ut-departamento').innerHTML = opcoes(lista, 'id', 'nome', '— sem departamento —');
+  // filtros (utilizadores e pedidos do Admin): também guardam a escolha ao recarregar
+  [['#filtro-ut-dep', true], ['#filtro-eq-dep', false]].forEach(([s, comSem]) => {
+    const sel = $(s), v = sel.value;
+    sel.innerHTML = '<option value="">Todos os departamentos</option>' + (comSem ? '<option value="sem">Sem departamento</option>' : '') + opcoes(lista, 'id', 'nome');
+    sel.value = v;
+    if (sel.value !== v) sel.value = '';
+  });
 };
 
 /* ---------- Utilizadores ---------- */
+let ultimosUtilizadores = [], ultimosDeps = [];
+
 // lista = [{ id, nome, email, cargo, departamento_id, dias_totais_ano, dias_disponiveis }]
 UI.renderUtilizadores = function (lista, deps) {
-  $('#tab-utilizadores').innerHTML = lista.map((u) => {
-    const sel = '<select data-acao="mudar-dept-utilizador" data-id="' + esc(u.id) + '" aria-label="Departamento de ' + esc(u.nome) + '">' +
-      '<option value="">— sem departamento —</option>' +
-      deps.map((d) => '<option value="' + esc(d.id) + '"' + (d.id === u.departamento_id ? ' selected' : '') + '>' + esc(d.nome) + '</option>').join('') + '</select>';
-    const dias = '<input type="number" id="dias-' + esc(u.id) + '" value="' + esc(u.dias_totais_ano) + '" min="0" max="60" style="width:80px" aria-label="Dias por ano de ' + esc(u.nome) + '"> ' +
-      '<button class="btn btn-pequeno" type="button" data-acao="guardar-dias" data-id="' + esc(u.id) + '">Guardar</button>';
-    return '<tr><td>' + esc(u.nome) + '</td><td>' + esc(u.email) + '</td><td>' + esc(u.cargo) + '</td><td>' + sel + '</td><td>' + dias + '</td><td>' + esc(u.dias_disponiveis) +
-      '</td><td><button class="btn btn-pequeno btn-perigo" type="button" data-acao="apagar-utilizador" data-id="' + esc(u.id) + '">Apagar</button></td></tr>';
-  }).join('');
-  mostrarVazio('#tab-utilizadores', '#vazio-utilizadores', lista.length);
+  if (lista) ultimosUtilizadores = lista;
+  if (deps) ultimosDeps = deps;
+  // Filtros feitos aqui, sem ir à base de dados
+  const texto = $('#filtro-ut-texto').value.trim().toLowerCase();
+  const dep = $('#filtro-ut-dep').value, cargo = $('#filtro-ut-cargo').value;
+  const vis = ultimosUtilizadores.filter((u) =>
+    (!texto || String(u.nome || '').toLowerCase().includes(texto) || String(u.email || '').toLowerCase().includes(texto)) &&
+    (!dep || (dep === 'sem' ? !u.departamento_id : String(u.departamento_id) === dep)) &&
+    (!cargo || u.cargo === cargo));
+  // preservar(): se a página recarregar sozinha, o que estás a editar não se perde
+  preservar('#tab-utilizadores', () => {
+    $('#tab-utilizadores').innerHTML = vis.map((u) => {
+      const sel = '<select id="dept-' + esc(u.id) + '" data-acao="mudar-dept-utilizador" data-id="' + esc(u.id) + '" aria-label="Departamento de ' + esc(u.nome) + '">' +
+        '<option value="">— sem departamento —</option>' +
+        ultimosDeps.map((d) => '<option value="' + esc(d.id) + '"' + (d.id === u.departamento_id ? ' selected' : '') + '>' + esc(d.nome) + '</option>').join('') + '</select>';
+      const nome = '<div class="nome-edit"><input type="text" id="nome-' + esc(u.id) + '" value="' + esc(u.nome) + '" maxlength="100" aria-label="Nome de ' + esc(u.nome) + '"> ' +
+        '<button class="btn btn-pequeno" type="button" data-acao="guardar-nome" data-id="' + esc(u.id) + '">Guardar</button></div>';
+      const dias = '<input type="number" id="dias-' + esc(u.id) + '" value="' + esc(u.dias_totais_ano) + '" min="0" max="60" style="width:80px" aria-label="Dias por ano de ' + esc(u.nome) + '"> ' +
+        '<button class="btn btn-pequeno" type="button" data-acao="guardar-dias" data-id="' + esc(u.id) + '">Guardar</button>';
+      return '<tr><td>' + nome + '</td><td>' + esc(u.email) + '</td><td>' + esc(u.cargo) + '</td><td>' + sel + '</td><td>' + dias + '</td><td>' + esc(u.dias_disponiveis) +
+        '</td><td><button class="btn btn-pequeno btn-perigo" type="button" data-acao="apagar-utilizador" data-id="' + esc(u.id) + '">Apagar</button></td></tr>';
+    }).join('');
+  });
+  const vazio = $('#vazio-utilizadores');
+  vazio.textContent = ultimosUtilizadores.length ? 'Nenhum utilizador corresponde aos filtros.' : 'Ainda não há utilizadores.';
+  mostrarVazio('#tab-utilizadores', '#vazio-utilizadores', vis.length);
 };
+$('#filtro-ut-texto').addEventListener('input', () => UI.renderUtilizadores());
+['#filtro-ut-dep', '#filtro-ut-cargo'].forEach((s) => $(s).addEventListener('change', () => UI.renderUtilizadores()));
 
 $('#form-utilizador').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -1124,6 +1230,11 @@ document.addEventListener('click', (ev) => {
   if (acao === 'decidir-mais-dias') executar('decidirMaisDias', id, b.dataset.estado);
   else if (acao === 'apagar-departamento') { if (confirm('Apagar este departamento?')) executar('apagarDepartamento', id); }
   else if (acao === 'apagar-utilizador') { if (confirm('Apagar este utilizador e os seus pedidos?')) executar('apagarUtilizador', id); }
+  else if (acao === 'guardar-nome') {
+    const nome = $('#nome-' + id).value.trim();
+    if (!nome) return UI.toast('O nome não pode ficar vazio.', 'erro');
+    executar('atualizarUtilizador', id, { nome });
+  }
   else if (acao === 'guardar-dias') {
     const v = parseInt($('#dias-' + id).value, 10);
     if (isNaN(v) || v < 0) return UI.toast('Dias por ano inválidos.', 'erro');
@@ -1139,7 +1250,11 @@ document.addEventListener('change', (ev) => {
 });
 
 UI.aoLimpar.push(() => {
+  ultimosUtilizadores = []; ultimosDeps = [];
   ['#tab-mais-dias-admin', '#tab-departamentos', '#tab-utilizadores'].forEach((s) => { $(s).innerHTML = ''; });
+  ['#filtro-ut-texto', '#filtro-eq-texto'].forEach((s) => { $(s).value = ''; });
+  ['#filtro-ut-dep', '#filtro-ut-cargo', '#filtro-eq-dep'].forEach((s) => { $(s).value = ''; });
+  $('#filtro-so-chefes').checked = false;
 });
 
 </script>

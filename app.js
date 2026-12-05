@@ -2,7 +2,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const supabaseUrl = 'https://tbdwpvavrrhlhmxjksug.supabase.co';
 const supabaseKey = 'sb_publishable_-i974_YY15b2XEfLqYcJOw_hb6TSTAt';
-const supabase = createClient(supabaseUrl, supabaseKey);
+// A sessão fica guardada no sessionStorage: desaparece quando o separador/janela é fechado,
+// por isso quem fecha o site tem de entrar de novo. (Com o localStorage, que é o normal, ficava aberta.)
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: { storage: window.sessionStorage },
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1) ELEMENTOS DO HTML (ids do index.html)
@@ -121,14 +125,17 @@ async function carregarPedidosEquipa() {
   const eu = perfilAtual;
   let consulta = supabase
     .from('pedidos_ferias')
-    .select('id, utilizador_id, data_inicio, data_fim, estado, justificacao, data_submissao, utilizadores!inner(nome, departamento_id)')
+    .select('id, utilizador_id, data_inicio, data_fim, estado, justificacao, data_submissao, utilizadores!inner(nome, cargo, departamento_id)')
     .order('data_submissao', { ascending: false });
 
   if (eu.cargo === 'Chefe') {
     if (!eu.departamento_id) { UI.renderPedidosEquipa([]); return; }
     consulta = consulta.eq('utilizadores.departamento_id', eu.departamento_id).neq('utilizador_id', eu.id);
   }
-  const pedidos = lista(await consulta).map((p) => ({ ...p, nome: p.utilizadores.nome }));
+  // cargo e departamento de quem pediu servem para os filtros do Admin ("só pedidos de chefes", por departamento)
+  const pedidos = lista(await consulta).map((p) => ({
+    ...p, nome: p.utilizadores.nome, cargo: p.utilizadores.cargo, departamento_id: p.utilizadores.departamento_id,
+  }));
   UI.renderPedidosEquipa(pedidos);
 }
 
@@ -265,6 +272,11 @@ UI.acoes.cancelarPedido = (id) => atualizar('pedidos_ferias', { estado: 'Cancela
 UI.acoes.decidirPedido = (id, estado, justificacao) =>
   atualizar('pedidos_ferias', { estado, justificacao }, 'id', id);
 
+// Chefe/Admin cancela um pedido JÁ ACEITE (só se as férias ainda não começaram; a BD verifica)
+// → UPDATE pedidos_ferias SET estado='Cancelado', justificacao. O trigger devolve os dias ao colaborador.
+UI.acoes.cancelarPedidoEquipa = (id, justificacao) =>
+  atualizar('pedidos_ferias', { estado: 'Cancelado', justificacao }, 'id', id);
+
 // ── Pedidos de mais (ou menos) dias ──────────────────────────────────────────
 // Chefe → INSERT em pedidos_alteracao_limite (chefe_id, colaborador_id, dias_ajuste, justificacao)
 UI.acoes.criarPedidoMaisDias = async ({ colaborador_id, dias_ajuste, justificacao }) => {
@@ -353,6 +365,36 @@ UI.acoes.marcarTodasLidas = async () => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 5b) TEMPO REAL — a página atualiza sozinha quando algo muda na base de dados
+//     (precisa de as tabelas estarem na "publication" supabase_realtime)
+// ─────────────────────────────────────────────────────────────────────────────
+let canal = null;          // a ligação aberta ao Supabase Realtime
+let temporizador = null;   // espera antes de recarregar
+
+// Vários avisos seguidos (ex.: pedido aceite + saldo + notificação) → uma só recarga
+function agendarRecarga() {
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => { if (perfilAtual) carregarDados(); }, 400);
+}
+
+function ligarTempoReal() {
+  desligarTempoReal();                    // nunca deixar duas ligações abertas
+  canal = supabase.channel('mudancas')
+    // qualquer alteração em qualquer tabela do schema public → recarregar (o RLS só envia o que a pessoa pode ver)
+    .on('postgres_changes', { event: '*', schema: 'public' }, agendarRecarga)
+    // notificação nova para ESTA pessoa → aviso no canto do ecrã
+    .on('postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'notificacoes', filter: 'utilizador_id=eq.' + perfilReal.id },
+      (aviso) => { if (aviso.new?.mensagem) UI.toast(aviso.new.mensagem, 'ok'); })
+    .subscribe();
+}
+
+function desligarTempoReal() {
+  clearTimeout(temporizador);
+  if (canal) { supabase.removeChannel(canal); canal = null; }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 6) LOGIN / LOGOUT
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -373,6 +415,7 @@ async function obterPerfilPorEmail(email) {
 // Chamado tanto no login como ao recarregar se já existir sessão
 async function ativarSessao(session) {
   if (!session || !session.user?.email) {
+    desligarTempoReal();
     UI.limpar();
     alternarEcras(false);
     return;
@@ -381,6 +424,7 @@ async function ativarSessao(session) {
   const { perfil, erro } = await obterPerfilPorEmail(session.user.email);
   if (erro) {
     await supabase.auth.signOut();
+    desligarTempoReal();
     UI.limpar();
     alternarEcras(false);
     errorText.textContent = erro;
@@ -394,6 +438,7 @@ async function ativarSessao(session) {
   alternarEcras(true);
   UI.configurarPerfil(perfil);   // mostra só os separadores do cargo
   await carregarDados();         // busca e desenha os dados
+  ligarTempoReal();              // daqui para a frente a página atualiza sozinha
 }
 
 async function fazerLogin() {
@@ -409,6 +454,7 @@ async function fazerLogin() {
 }
 
 async function fazerLogout() {
+  desligarTempoReal();
   await supabase.auth.signOut();
   emailInput.value = '';
   passwordInput.value = '';
