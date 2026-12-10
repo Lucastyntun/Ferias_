@@ -228,6 +228,8 @@ td .btn + .btn { margin-left:6px; }
 .dia.vazio-mes { background:transparent; border-color:transparent; }
 .dia.fim-semana { opacity:.6; }
 .dia.hoje { outline:2px solid var(--accent); }
+.dia.feriado { background:repeating-linear-gradient(135deg, var(--surface-2) 0 8px, color-mix(in srgb, var(--muted) 14%, var(--surface-2)) 8px 16px); }
+.dia-feriado { font-size:11px; font-weight:600; color:var(--muted); line-height:1.2; }
 .dia.cheio { background:color-mix(in srgb, var(--danger) 16%, var(--surface-2)); border-color:var(--danger); opacity:1; }
 .dia-topo { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:700; }
 .dia-contador { font-size:11px; font-weight:700; color:var(--muted); }
@@ -539,6 +541,7 @@ td .btn + .btn { margin-left:6px; }
           <span><span class="chip pendente">Nome</span> Pendente</span>
           <span><span class="chip meu">Nome</span> Pedido meu</span>
           <span>⛔ Limite de pessoas atingido</span>
+          <span>▨ Feriado (não conta como dia de férias)</span>
         </div>
       </div>
     </section>
@@ -731,14 +734,51 @@ function opcoes(lista, valor, texto, vazio) {
   return h + lista.map((x) => '<option value="' + esc(x[valor]) + '">' + esc(typeof texto === 'function' ? texto(x) : x[texto]) + '</option>').join('');
 }
 
-// Dias úteis (segunda a sexta) entre duas datas 'AAAA-MM-DD', inclusive.
-// Só serve para PRÉ-VISUALIZAR: quem decide de verdade é a base de dados.
+// Feriados nacionais de Portugal. É o MESMO cálculo da função feriados_pt do SQL
+// (a base de dados é que decide; aqui serve para pré-visualizar e pintar o calendário).
+function pascoa(ano) {                       // algoritmo gregoriano "anónimo"
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(ano, mes - 1, dia);
+}
+const cacheFeriados = {};
+function feriadosDoAno(ano) {                // { 'AAAA-MM-DD': 'nome' }
+  if (cacheFeriados[ano]) return cacheFeriados[ano];
+  const P = pascoa(ano), f = {};
+  const m = (dt) => iso(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const mais = (dias) => new Date(P.getFullYear(), P.getMonth(), P.getDate() + dias);
+  f[iso(ano, 0, 1)] = 'Ano Novo';
+  f[m(mais(-2))] = 'Sexta-feira Santa';
+  f[m(P)] = 'Páscoa';
+  f[iso(ano, 3, 25)] = 'Dia da Liberdade';
+  f[iso(ano, 4, 1)] = 'Dia do Trabalhador';
+  f[m(mais(60))] = 'Corpo de Deus';
+  f[iso(ano, 5, 10)] = 'Dia de Portugal';
+  f[iso(ano, 7, 15)] = 'Assunção de Nossa Senhora';
+  f[iso(ano, 9, 5)] = 'Implantação da República';
+  f[iso(ano, 10, 1)] = 'Todos os Santos';
+  f[iso(ano, 11, 1)] = 'Restauração da Independência';
+  f[iso(ano, 11, 8)] = 'Imaculada Conceição';
+  f[iso(ano, 11, 25)] = 'Natal';
+  return (cacheFeriados[ano] = f);
+}
+// Nome do feriado de um dia 'AAAA-MM-DD' (ou null se não for feriado)
+UI.feriado = function (dia) { return feriadosDoAno(+dia.slice(0, 4))[dia] || null; };
+
+// Dias úteis (segunda a sexta, SEM feriados) entre duas datas 'AAAA-MM-DD', inclusive.
+// Só serve para PRÉ-VISUALIZAR: quem decide de verdade é a base de dados (função dias_uteis).
 UI.diasUteis = function (a, b) {
   if (!a || !b || b < a) return 0;
   const p = parte(a), q = parte(b);
   const d = new Date(p[0], p[1], p[2]), fim = new Date(q[0], q[1], q[2]);
   let n = 0, guarda = 0;
-  while (d <= fim && guarda++ < 800) { const w = d.getDay(); if (w !== 0 && w !== 6) n++; d.setDate(d.getDate() + 1); }
+  while (d <= fim && guarda++ < 800) {
+    const w = d.getDay();
+    if (w !== 0 && w !== 6 && !UI.feriado(iso(d.getFullYear(), d.getMonth(), d.getDate()))) n++;
+    d.setDate(d.getDate() + 1);
+  }
   return n;
 };
 
@@ -880,12 +920,15 @@ function desenharCalendario() {
     const pessoas = {};
     doDia.forEach((p) => { if (p.estado === 'Aceite') pessoas[p.utilizador_id] = true; });
     const n = Object.keys(pessoas).length, cheio = n >= UI.config.limiteDiario;
+    const feriado = UI.feriado(dia);                  // nome do feriado, ou null
     let chips = doDia.slice(0, 2).map((p) =>
       '<span class="chip' + (p.estado === 'Pendente' ? ' pendente' : '') + (p.utilizador_id === meuId ? ' meu' : '') +
       '" title="' + esc(p.nome) + ' (' + esc(p.estado) + ')">' + esc(primeiroNome(p.nome)) + '</span>').join('');
     if (doDia.length > 2) chips += '<span class="chip-mais">+' + (doDia.length - 2) + '</span>';
-    h += '<div class="dia' + (semana >= 5 ? ' fim-semana' : '') + (dia === hoje ? ' hoje' : '') + (cheio ? ' cheio' : '') + '">' +
-      '<div class="dia-topo"><span>' + d + '</span><span class="dia-contador">' + (cheio ? '⛔ ' : '') + (n ? n + '/' + UI.config.limiteDiario : '') + '</span></div>' + chips + '</div>';
+    h += '<div class="dia' + (semana >= 5 ? ' fim-semana' : '') + (feriado ? ' feriado' : '') + (dia === hoje ? ' hoje' : '') + (cheio ? ' cheio' : '') + '"' +
+      (feriado ? ' title="Feriado: ' + esc(feriado) + '"' : '') + '>' +
+      '<div class="dia-topo"><span>' + d + '</span><span class="dia-contador">' + (cheio ? '⛔ ' : '') + (n ? n + '/' + UI.config.limiteDiario : '') + '</span></div>' +
+      (feriado ? '<div class="dia-feriado">' + esc(feriado) + '</div>' : '') + chips + '</div>';
   }
   $('#cal-grelha').innerHTML = h;
 }
@@ -945,7 +988,7 @@ function atualizarPrevisao() {
   const a = $('#pedido-inicio').value, b = $('#pedido-fim').value, el = $('#pedido-previsao');
   if (!a || !b) { el.textContent = ''; return; }
   if (b < a) { el.textContent = 'A data de fim tem de ser igual ou depois da data de início.'; return; }
-  let t = UI.diasUteis(a, b) + ' dia(s) útil(eis) neste pedido.';
+  let t = UI.diasUteis(a, b) + ' dia(s) útil(eis) neste pedido (sem fins de semana nem feriados).';
   if (UI.perfil && UI.perfil.dias_disponiveis != null) t += ' Tens ' + UI.perfil.dias_disponiveis + ' disponíveis.';
   el.textContent = t;
 }
@@ -961,7 +1004,7 @@ $('#form-pedido').addEventListener('submit', (ev) => {
   if (!a || !b) return mostrarErro('#pedido-erro', 'Escolhe a data de início e a de fim.');
   if (b < a) return mostrarErro('#pedido-erro', 'A data de fim tem de ser igual ou depois da data de início.');
   if (a < hojeISO()) return mostrarErro('#pedido-erro', 'Não podes pedir férias em datas que já passaram.');
-  if (UI.diasUteis(a, b) === 0) return mostrarErro('#pedido-erro', 'O período escolhido não tem dias úteis.');
+  if (UI.diasUteis(a, b) === 0) return mostrarErro('#pedido-erro', 'O período escolhido não tem dias úteis (fins de semana e feriados não contam).');
   mostrarErro('#pedido-erro', '');
   executar('criarPedido', { data_inicio: a, data_fim: b }).then((r) => {
     if (r && r.erro) mostrarErro('#pedido-erro', r.erro);
