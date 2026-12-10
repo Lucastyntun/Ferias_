@@ -193,6 +193,7 @@
 .tab[aria-selected="true"] { color:var(--text); border-bottom-color:var(--accent); }
 .ver-como { margin-left:auto; display:flex; gap:8px; align-items:center; padding-bottom:6px; }
 .ver-como select { width:190px; padding:6px 9px; }
+.sel-idioma { width:auto; min-width:0; padding:6px 9px; }
 
 #black-screen main { max-width:1180px; margin:0 auto; padding:22px 20px 60px; }
 .painel { display:none; }
@@ -325,6 +326,7 @@ td .btn + .btn { margin-left:6px; }
       </div>
     </div>
 
+    <select id="sel-idioma" class="sel-idioma" aria-label="Idioma"></select>
     <button class="btn btn-pequeno" id="btn-tema" type="button" aria-label="Mudar tema claro/escuro">🌓</button>
     <!-- app.js: btn-logout está ligado a fazerLogout() -->
     <button class="btn btn-pequeno btn-perigo" id="btn-logout" type="button">Terminar sessão</button>
@@ -615,7 +617,7 @@ td .btn + .btn { margin-left:6px; }
             <div><label for="ut-email">Email (login)</label><input type="email" id="ut-email" required></div>
             <div><label for="ut-password">Palavra-passe inicial</label><input type="password" id="ut-password" minlength="6" autocomplete="new-password" required></div>
             <div><label for="ut-cargo">Cargo</label>
-              <select id="ut-cargo"><option>Colaborador</option><option>Chefe</option><option>Admin</option></select></div>
+              <select id="ut-cargo"><option value="Colaborador">Colaborador</option><option value="Chefe">Chefe</option><option value="Admin">Admin</option></select></div>
             <div><label for="ut-departamento">Departamento</label><select id="ut-departamento"></select></div>
             <div><label for="ut-dias">Dias por ano</label><input type="number" id="ut-dias" min="0" max="60" value="22" required></div>
           </div>
@@ -631,7 +633,7 @@ td .btn + .btn { margin-left:6px; }
           <input type="search" id="filtro-ut-texto" placeholder="Pesquisar por nome ou email..." maxlength="60" aria-label="Pesquisar utilizadores">
           <select id="filtro-ut-dep" aria-label="Filtrar por departamento"><option value="">Todos os departamentos</option></select>
           <select id="filtro-ut-cargo" aria-label="Filtrar por cargo">
-            <option value="">Todos os cargos</option><option>Admin</option><option>Chefe</option><option>Colaborador</option>
+            <option value="">Todos os cargos</option><option value="Admin">Admin</option><option value="Chefe">Chefe</option><option value="Colaborador">Colaborador</option>
           </select>
         </div>
         <!--
@@ -656,6 +658,345 @@ td .btn + .btn { margin-left:6px; }
 </div>
 
 <div id="toasts" aria-live="polite"></div>
+
+<!-- ═══════════ IDIOMAS ═══════════
+     Português (principal), English, Español, Русский.
+     Os textos da aplicação estão escritos em português no HTML/JS. Este bloco traduz-os:
+     um MutationObserver vigia a aplicação (e os avisos) e troca cada texto pelo do dicionário.
+     O ecrã de login NÃO é vigiado: fica sempre em português. -->
+<script type="module">
+// Dicionário: [português, english, español, русский]
+const D = [
+  // Cabeçalho e menu
+  ['🗓️ Gestão de Férias', '🗓️ Vacation Management', '🗓️ Gestión de Vacaciones', '🗓️ Управление отпусками'],
+  ['Terminar sessão', 'Log out', 'Cerrar sesión', 'Выйти'],
+  ['Mudar tema claro/escuro', 'Switch light/dark theme', 'Cambiar tema claro/oscuro', 'Сменить светлую/тёмную тему'],
+  ['Idioma', 'Language', 'Idioma', 'Язык'],
+  ['Notificações', 'Notifications', 'Notificaciones', 'Уведомления'],
+  ['Marcar todas como lidas', 'Mark all as read', 'Marcar todas como leídas', 'Отметить все как прочитанные'],
+  ['Marcar como lida', 'Mark as read', 'Marcar como leída', 'Отметить как прочитанное'],
+  ['Secções', 'Sections', 'Secciones', 'Разделы'],
+  ['Ver como', 'View as', 'Ver como', 'Просмотр как'],
+  ['👁️ A ver como', '👁️ Viewing as', '👁️ Viendo como', '👁️ Просмотр как'],
+  ['(modo de verificação de erros).', '(error-checking mode).', '(modo de verificación de errores).', '(режим проверки ошибок).'],
+  ['Voltar ao Admin', 'Back to Admin', 'Volver al Admin', 'Вернуться к Admin'],
+  ['Admin', 'Admin', 'Admin', 'Admin'],
+  ['Chefe', 'Manager', 'Jefe', 'Руководитель'],
+  ['Colaborador', 'Employee', 'Colaborador', 'Сотрудник'],
+  // Separadores / títulos
+  ['As minhas férias', 'My vacation', 'Mis vacaciones', 'Мой отпуск'],
+  ['Pedidos de férias', 'Vacation requests', 'Solicitudes de vacaciones', 'Заявки на отпуск'],
+  ['Pedidos de férias da equipa', 'Team vacation requests', 'Solicitudes de vacaciones del equipo', 'Заявки на отпуск команды'],
+  ['Pedir mais dias', 'Request more days', 'Pedir más días', 'Запросить больше дней'],
+  ['Pedidos de mais dias', 'Requests for more days', 'Solicitudes de más días', 'Запросы на дополнительные дни'],
+  ['Pedidos de alteração de dias', 'Day-change requests', 'Solicitudes de cambio de días', 'Запросы на изменение дней'],
+  ['Calendário', 'Calendar', 'Calendario', 'Календарь'],
+  ['Calendário de férias', 'Vacation calendar', 'Calendario de vacaciones', 'Календарь отпусков'],
+  ['Departamentos', 'Departments', 'Departamentos', 'Отделы'],
+  ['Utilizadores', 'Users', 'Usuarios', 'Пользователи'],
+  ['Todos os utilizadores', 'All users', 'Todos los usuarios', 'Все пользователи'],
+  ['O meu saldo', 'My balance', 'Mi saldo', 'Мой баланс'],
+  ['Novo pedido de férias', 'New vacation request', 'Nueva solicitud de vacaciones', 'Новая заявка на отпуск'],
+  ['Os meus pedidos', 'My requests', 'Mis solicitudes', 'Мои заявки'],
+  ['Os meus pedidos de mais dias', 'My requests for more days', 'Mis solicitudes de más días', 'Мои запросы на дополнительные дни'],
+  ['Pedir mais (ou menos) dias de férias para um colaborador', 'Request more (or fewer) vacation days for an employee', 'Pedir más (o menos) días de vacaciones para un colaborador', 'Запросить больше (или меньше) дней отпуска для сотрудника'],
+  ['Criar departamento', 'Create department', 'Crear departamento', 'Создать отдел'],
+  ['Criar utilizador', 'Create user', 'Crear usuario', 'Создать пользователя'],
+  // Saldo
+  ['Dias por ano', 'Days per year', 'Días por año', 'Дней в год'],
+  ['Disponíveis', 'Available', 'Disponibles', 'Доступно'],
+  ['Em pedidos pendentes', 'In pending requests', 'En solicitudes pendientes', 'В ожидающих заявках'],
+  // Formulários
+  ['Início', 'Start', 'Inicio', 'Начало'],
+  ['Fim', 'End', 'Fin', 'Конец'],
+  ['Data de início', 'Start date', 'Fecha de inicio', 'Дата начала'],
+  ['Data de fim', 'End date', 'Fecha de fin', 'Дата окончания'],
+  ['Enviar pedido', 'Submit request', 'Enviar solicitud', 'Отправить заявку'],
+  ['Enviar ao Admin', 'Send to Admin', 'Enviar al Admin', 'Отправить Admin'],
+  ['Justificação', 'Justification', 'Justificación', 'Обоснование'],
+  ['Justificação (obrigatória)', 'Justification (required)', 'Justificación (obligatoria)', 'Обоснование (обязательно)'],
+  ['Motivo do cancelamento (obrigatório)', 'Reason for cancelling (required)', 'Motivo de la cancelación (obligatorio)', 'Причина отмены (обязательно)'],
+  ['Motivo do cancelamento', 'Reason for cancelling', 'Motivo de la cancelación', 'Причина отмены'],
+  ['Justificação do RH', 'HR justification', 'Justificación de RR. HH.', 'Обоснование HR'],
+  ['Justificação do chefe', "Manager's justification", 'Justificación del jefe', 'Обоснование руководителя'],
+  ['Dias (ex.: 2 ou -1)', 'Days (e.g. 2 or -1)', 'Días (p. ej.: 2 o -1)', 'Дни (напр.: 2 или -1)'],
+  ['Nome', 'Name', 'Nombre', 'Имя'],
+  ['Nome completo', 'Full name', 'Nombre completo', 'Полное имя'],
+  ['Nome do novo departamento', 'New department name', 'Nombre del nuevo departamento', 'Название нового отдела'],
+  ['Email', 'Email', 'Correo electrónico', 'Эл. почта'],
+  ['Email (login)', 'Email (login)', 'Correo electrónico (acceso)', 'Эл. почта (логин)'],
+  ['Palavra-passe inicial', 'Initial password', 'Contraseña inicial', 'Начальный пароль'],
+  ['Cargo', 'Role', 'Cargo', 'Должность'],
+  ['Departamento', 'Department', 'Departamento', 'Отдел'],
+  ['Sem departamento', 'No department', 'Sin departamento', 'Без отдела'],
+  ['— sem departamento —', '— no department —', '— sin departamento —', '— без отдела —'],
+  ['— sem chefe —', '— no manager —', '— sin jefe —', '— без руководителя —'],
+  ['Pessoas', 'People', 'Personas', 'Люди'],
+  ['Dias/ano', 'Days/year', 'Días/año', 'Дней/год'],
+  // Tabelas
+  ['Data', 'Date', 'Fecha', 'Дата'],
+  ['Dias', 'Days', 'Días', 'Дни'],
+  ['Dias úteis', 'Working days', 'Días hábiles', 'Рабочие дни'],
+  ['Extra', 'Extra', 'Extra', 'Дополнительно'],
+  ['Estado', 'Status', 'Estado', 'Статус'],
+  ['Decisão', 'Decision', 'Decisión', 'Решение'],
+  ['Pedido meu', 'My request', 'Solicitud mía', 'Моя заявка'],
+  ['Pendente', 'Pending', 'Pendiente', 'Ожидает'],
+  ['Aceite', 'Approved', 'Aceptada', 'Одобрено'],
+  ['Recusado', 'Rejected', 'Rechazada', 'Отклонено'],
+  ['Cancelado', 'Cancelled', 'Cancelada', 'Отменено'],
+  ['Passado', 'Past', 'Pasado', 'Прошло'],
+  ['Aceitar', 'Approve', 'Aceptar', 'Одобрить'],
+  ['Recusar', 'Reject', 'Rechazar', 'Отклонить'],
+  ['Cancelar', 'Cancel', 'Cancelar', 'Отменить'],
+  ['Guardar', 'Save', 'Guardar', 'Сохранить'],
+  ['Apagar', 'Delete', 'Eliminar', 'Удалить'],
+  ['Ok', 'OK', 'Aceptar', 'ОК'],
+  ['Hoje', 'Today', 'Hoy', 'Сегодня'],
+  ['Mês anterior', 'Previous month', 'Mes anterior', 'Предыдущий месяц'],
+  ['Mês seguinte', 'Next month', 'Mes siguiente', 'Следующий месяц'],
+  // Filtros
+  ['Todos os estados', 'All statuses', 'Todos los estados', 'Все статусы'],
+  ['Todos os cargos', 'All roles', 'Todos los cargos', 'Все должности'],
+  ['Todos os departamentos', 'All departments', 'Todos los departamentos', 'Все отделы'],
+  ['Filtrar por estado', 'Filter by status', 'Filtrar por estado', 'Фильтр по статусу'],
+  ['Filtrar por cargo', 'Filter by role', 'Filtrar por cargo', 'Фильтр по должности'],
+  ['Filtrar por departamento', 'Filter by department', 'Filtrar por departamento', 'Фильтр по отделу'],
+  ['Filtrar pedidos por departamento', 'Filter requests by department', 'Filtrar solicitudes por departamento', 'Фильтр заявок по отделу'],
+  ['Pesquisar pelo nome...', 'Search by name...', 'Buscar por nombre...', 'Поиск по имени...'],
+  ['Pesquisar pedidos pelo nome', 'Search requests by name', 'Buscar solicitudes por nombre', 'Поиск заявок по имени'],
+  ['Pesquisar por nome ou email...', 'Search by name or email...', 'Buscar por nombre o correo...', 'Поиск по имени или эл. почте...'],
+  ['Pesquisar utilizadores', 'Search users', 'Buscar usuarios', 'Поиск пользователей'],
+  ['Só pedidos de chefes', 'Managers’ requests only', 'Solo solicitudes de jefes', 'Только заявки руководителей'],
+  // Vazios
+  ['Ainda não fizeste nenhum pedido.', "You haven't made any requests yet.", 'Todavía no has hecho ninguna solicitud.', 'Вы ещё не подавали заявок.'],
+  ['Ainda não há departamentos.', 'There are no departments yet.', 'Todavía no hay departamentos.', 'Отделов пока нет.'],
+  ['Ainda não há utilizadores.', 'There are no users yet.', 'Todavía no hay usuarios.', 'Пользователей пока нет.'],
+  ['Nenhum utilizador corresponde aos filtros.', 'No user matches the filters.', 'Ningún usuario coincide con los filtros.', 'Нет пользователей, подходящих под фильтры.'],
+  ['Não há pedidos para mostrar.', 'No requests to show.', 'No hay solicitudes que mostrar.', 'Нет заявок для отображения.'],
+  ['Não há pedidos.', 'There are no requests.', 'No hay solicitudes.', 'Заявок нет.'],
+  ['Sem notificações.', 'No notifications.', 'Sin notificaciones.', 'Нет уведомлений.'],
+  // Calendário
+  ['Seg', 'Mon', 'Lun', 'Пн'], ['Ter', 'Tue', 'Mar', 'Вт'], ['Qua', 'Wed', 'Mié', 'Ср'], ['Qui', 'Thu', 'Jue', 'Чт'],
+  ['Sex', 'Fri', 'Vie', 'Пт'], ['Sáb', 'Sat', 'Sáb', 'Сб'], ['Dom', 'Sun', 'Dom', 'Вс'],
+  ['▨ Feriado (não conta como dia de férias)', '▨ Public holiday (not counted as a vacation day)', '▨ Festivo (no cuenta como día de vacaciones)', '▨ Праздник (не считается днём отпуска)'],
+  ['⛔ Limite de pessoas atingido', '⛔ People limit reached', '⛔ Límite de personas alcanzado', '⛔ Достигнут лимит людей'],
+  // Feriados
+  ['Ano Novo', "New Year's Day", 'Año Nuevo', 'Новый год'],
+  ['Sexta-feira Santa', 'Good Friday', 'Viernes Santo', 'Страстная пятница'],
+  ['Páscoa', 'Easter', 'Pascua', 'Пасха'],
+  ['Dia da Liberdade', 'Freedom Day', 'Día de la Libertad', 'День свободы'],
+  ['Dia do Trabalhador', 'Labour Day', 'Día del Trabajador', 'День труда'],
+  ['Corpo de Deus', 'Corpus Christi', 'Corpus Christi', 'Праздник Тела Христова'],
+  ['Dia de Portugal', 'Portugal Day', 'Día de Portugal', 'День Португалии'],
+  ['Assunção de Nossa Senhora', 'Assumption of Mary', 'Asunción de la Virgen', 'Успение Богородицы'],
+  ['Implantação da República', 'Republic Day', 'Proclamación de la República', 'День Республики'],
+  ['Todos os Santos', "All Saints' Day", 'Todos los Santos', 'День всех святых'],
+  ['Restauração da Independência', 'Restoration of Independence', 'Restauración de la Independencia', 'Восстановление независимости'],
+  ['Imaculada Conceição', 'Immaculate Conception', 'Inmaculada Concepción', 'Непорочное зачатие'],
+  ['Natal', 'Christmas Day', 'Navidad', 'Рождество'],
+  // Mensagens (JS e base de dados)
+  ['Feito.', 'Done.', 'Hecho.', 'Готово.'],
+  ['Erro inesperado.', 'Unexpected error.', 'Error inesperado.', 'Непредвиденная ошибка.'],
+  ['Escolhe a data de início e a de fim.', 'Choose the start and end dates.', 'Elige la fecha de inicio y la de fin.', 'Выберите даты начала и окончания.'],
+  ['A data de fim tem de ser igual ou depois da data de início.', 'The end date must be the same as or after the start date.', 'La fecha de fin debe ser igual o posterior a la de inicio.', 'Дата окончания должна совпадать с датой начала или быть позже.'],
+  ['Não podes pedir férias em datas que já passaram.', "You can't request vacation on dates that have already passed.", 'No puedes pedir vacaciones en fechas que ya pasaron.', 'Нельзя запрашивать отпуск на прошедшие даты.'],
+  ['O período escolhido não tem dias úteis (fins de semana e feriados não contam).', 'The chosen period has no working days (weekends and public holidays do not count).', 'El periodo elegido no tiene días hábiles (los fines de semana y festivos no cuentan).', 'В выбранном периоде нет рабочих дней (выходные и праздники не учитываются).'],
+  ['O período escolhido não tem dias úteis.', 'The chosen period has no working days.', 'El periodo elegido no tiene días hábiles.', 'В выбранном периоде нет рабочих дней.'],
+  ['Cancelar este pedido de férias?', 'Cancel this vacation request?', '¿Cancelar esta solicitud de vacaciones?', 'Отменить эту заявку на отпуск?'],
+  ['Escreve a justificação antes de decidir.', 'Write the justification before deciding.', 'Escribe la justificación antes de decidir.', 'Напишите обоснование перед решением.'],
+  ['Escreve o motivo do cancelamento.', 'Write the reason for cancelling.', 'Escribe el motivo de la cancelación.', 'Напишите причину отмены.'],
+  ['Cancelar estas férias já aceites? Os dias voltam ao colaborador.', 'Cancel this already approved vacation? The days go back to the employee.', '¿Cancelar estas vacaciones ya aceptadas? Los días vuelven al colaborador.', 'Отменить уже одобренный отпуск? Дни вернутся сотруднику.'],
+  ['Escolhe um colaborador.', 'Choose an employee.', 'Elige un colaborador.', 'Выберите сотрудника.'],
+  ['Indica um número de dias diferente de zero.', 'Enter a number of days other than zero.', 'Indica un número de días distinto de cero.', 'Укажите число дней, отличное от нуля.'],
+  ['A justificação é obrigatória.', 'The justification is required.', 'La justificación es obligatoria.', 'Обоснование обязательно.'],
+  ['Escreve o nome do departamento.', 'Write the department name.', 'Escribe el nombre del departamento.', 'Введите название отдела.'],
+  ['Preenche o nome e o email.', 'Fill in the name and email.', 'Rellena el nombre y el correo electrónico.', 'Заполните имя и эл. почту.'],
+  ['A palavra-passe precisa de pelo menos 6 caracteres.', 'The password needs at least 6 characters.', 'La contraseña necesita al menos 6 caracteres.', 'Пароль должен содержать не менее 6 символов.'],
+  ['Dias por ano inválidos.', 'Invalid days per year.', 'Días por año no válidos.', 'Недопустимое число дней в год.'],
+  ['Apagar este departamento?', 'Delete this department?', '¿Eliminar este departamento?', 'Удалить этот отдел?'],
+  ['Apagar este utilizador e os seus pedidos?', 'Delete this user and their requests?', '¿Eliminar este usuario y sus solicitudes?', 'Удалить этого пользователя и его заявки?'],
+  ['O nome não pode ficar vazio.', 'The name cannot be empty.', 'El nombre no puede quedar vacío.', 'Имя не может быть пустым.'],
+  ['Nada foi alterado (sem permissão ou o registo já não existe).', 'Nothing was changed (no permission, or the record no longer exists).', 'No se cambió nada (sin permiso o el registro ya no existe).', 'Ничего не изменено (нет прав или запись больше не существует).'],
+  ['Nada foi apagado.', 'Nothing was deleted.', 'No se eliminó nada.', 'Ничего не удалено.'],
+  ['Perfil não encontrado na tabela utilizadores.', 'Profile not found in the users table.', 'Perfil no encontrado en la tabla de usuarios.', 'Профиль не найден в таблице пользователей.'],
+  ['A data de fim não pode ser antes da data de início.', 'The end date cannot be before the start date.', 'La fecha de fin no puede ser anterior a la de inicio.', 'Дата окончания не может быть раньше даты начала.'],
+  ['A justificação só pode ser escrita ao aceitar ou recusar.', 'The justification can only be written when approving or rejecting.', 'La justificación solo se puede escribir al aceptar o rechazar.', 'Обоснование можно писать только при одобрении или отклонении.'],
+  ['A justificação é obrigatória ao aceitar ou recusar.', 'A justification is required when approving or rejecting.', 'La justificación es obligatoria al aceptar o rechazar.', 'Обоснование обязательно при одобрении или отклонении.'],
+  ['Férias que já começaram não se podem cancelar.', 'Vacation that has already started cannot be cancelled.', 'Las vacaciones que ya empezaron no se pueden cancelar.', 'Отпуск, который уже начался, нельзя отменить.'],
+  ['Já tens um pedido (pendente ou aceite) que se sobrepõe a estas datas.', 'You already have a request (pending or approved) overlapping these dates.', 'Ya tienes una solicitud (pendiente o aceptada) que se solapa con estas fechas.', 'У вас уже есть заявка (ожидающая или одобренная), пересекающаяся с этими датами.'],
+  ['Não podes decidir os teus próprios pedidos.', "You can't decide your own requests.", 'No puedes decidir tus propias solicitudes.', 'Вы не можете принимать решения по собственным заявкам.'],
+  ['Não se pode aceitar férias de datas que já passaram.', 'Vacation on past dates cannot be approved.', 'No se pueden aceptar vacaciones de fechas pasadas.', 'Нельзя одобрить отпуск на прошедшие даты.'],
+  ['Não é permitido alterar as datas nem o dono de um pedido.', "A request's dates and owner cannot be changed.", 'No se permite cambiar las fechas ni el dueño de una solicitud.', 'Нельзя менять даты и владельца заявки.'],
+  ['Só o chefe do departamento ou o Admin podem decidir.', 'Only the department manager or the Admin can decide.', 'Solo el jefe del departamento o el Admin pueden decidir.', 'Решать могут только руководитель отдела или Admin.'],
+  ['Só o dono do pedido, o chefe do departamento ou o Admin o podem cancelar.', 'Only the request owner, the department manager or the Admin can cancel it.', 'Solo el dueño de la solicitud, el jefe del departamento o el Admin pueden cancelarla.', 'Отменить заявку могут только её автор, руководитель отдела или Admin.'],
+  ['Utilizador não encontrado.', 'User not found.', 'Usuario no encontrado.', 'Пользователь не найден.'],
+  ['Esse total é inferior aos dias que a pessoa já gastou ou tem aceites.', 'That total is lower than the days the person has already used or has approved.', 'Ese total es inferior a los días que la persona ya gastó o tiene aceptados.', 'Это число меньше дней, которые человек уже использовал или которые одобрены.'],
+  ['Já existe um registo com esses dados.', 'A record with that data already exists.', 'Ya existe un registro con esos datos.', 'Запись с такими данными уже существует.'],
+  ['Não tens permissão para fazer isto.', "You don't have permission to do this.", 'No tienes permiso para hacer esto.', 'У вас нет прав на это действие.'],
+];
+
+// Padrões com números/nomes: [regex, en, es, ru]; $1.. = grupos. {s:n} traduz o grupo n pelo dicionário.
+const ESTADOS = { aceite: 'Aceite', recusado: 'Recusado', cancelado: 'Cancelado', pendente: 'Pendente', Aceite: 'Aceite', Recusado: 'Recusado', Cancelado: 'Cancelado', Pendente: 'Pendente' };
+const P = [
+  [/^(\d+) dia\(s\) útil\(eis\) neste pedido \(sem fins de semana nem feriados\)\.(?: Tens (-?\d+) disponíveis\.)?$/,
+    (n, d, i) => ['EN', 'ES', 'RU'].map((_, k) => {
+      const a = [`${n} working day(s) in this request (no weekends or public holidays).`, `${n} día(s) hábil(es) en esta solicitud (sin fines de semana ni festivos).`, `Рабочих дней в заявке: ${n} (без выходных и праздников).`][k];
+      const b = d ? [` You have ${d} available.`, ` Tienes ${d} disponibles.`, ` Доступно: ${d}.`][k] : '';
+      return a + b;
+    })],
+  [/^(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) (\d{4})$/,
+    (m, y) => {
+      const i = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'].indexOf(m);
+      const en = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const es = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+      const ru = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+      return [en[i] + ' ' + y, es[i] + ' ' + y, ru[i] + ' ' + y];
+    }],
+  [/^Feriado: (.+)$/, (n) => ['Public holiday: ', 'Festivo: ', 'Праздник: '].map((s, k) => s + tr(n, k + 1))],
+  [/^(.+) \((Colaborador|Chefe|Admin|Pendente|Aceite|Recusado|Cancelado)\)$/, (n, e) => [0, 1, 2].map((k) => n + ' (' + tr(e, k + 1) + ')')],
+  [/^(Chefe de|Departamento de|Dias por ano de|Nome de) (.+)$/, (p, n) => {
+    const m = { 'Chefe de': ['Manager of ', 'Jefe de ', 'Руководитель: '], 'Departamento de': ['Department of ', 'Departamento de ', 'Отдел: '], 'Dias por ano de': ['Days per year for ', 'Días por año de ', 'Дней в год для: '], 'Nome de': ['Name of ', 'Nombre de ', 'Имя: '] }[p];
+    return m.map((s) => s + n);
+  }],
+  [/^\+(\d+)$/, (n) => ['+' + n, '+' + n, '+' + n]],
+  [/^No dia (\d\d\/\d\d\/\d{4}) já há 3 pessoas do (teu )?departamento de férias\.$/, (d, teu) => [
+    `On ${d} there are already 3 people from ${teu ? 'your' : 'the'} department on vacation.`,
+    `El ${d} ya hay 3 personas de ${teu ? 'tu' : 'el'} departamento de vacaciones.`,
+    `${d} в отпуске уже 3 человека из ${teu ? 'вашего' : 'этого'} отдела.`]],
+  [/^Não tens dias suficientes \(disponíveis: (-?\d+)\)\.$/, (n) => [`You don't have enough days (available: ${n}).`, `No tienes días suficientes (disponibles: ${n}).`, `У вас недостаточно дней (доступно: ${n}).`]],
+  [/^O colaborador não tem dias suficientes \(disponíveis: (-?\d+)\)\.$/, (n) => [`The employee doesn't have enough days (available: ${n}).`, `El colaborador no tiene días suficientes (disponibles: ${n}).`, `У сотрудника недостаточно дней (доступно: ${n}).`]],
+  [/^Estado inválido: (.+)\.$/, (e) => [`Invalid status: ${e}.`, `Estado no válido: ${e}.`, `Недопустимый статус: ${e}.`]],
+  [/^Não é possível passar de (\w+) para (\w+)\.$/, (a, b) => [0, 1, 2].map((k) => ['It is not possible to go from ' + tr(a, 1) + ' to ' + tr(b, 1) + '.', 'No es posible pasar de ' + tr(a, 2) + ' a ' + tr(b, 2) + '.', 'Нельзя перейти из статуса «' + tr(a, 3) + '» в «' + tr(b, 3) + '».'][k])],
+  [/^Cargo inválido na base de dados: "(.*)"\. Tem de ser Admin, Chefe ou Colaborador\.$/, (c) => [`Invalid role in the database: "${c}". It must be Admin, Manager or Employee.`, `Cargo no válido en la base de datos: "${c}". Debe ser Admin, Jefe o Colaborador.`, `Недопустимая должность в базе данных: «${c}». Допустимо: Admin, Руководитель или Сотрудник.`]],
+  // Notificações (texto guardado na base de dados)
+  [/^O teu pedido de férias \((.+)\) foi (aceite|recusado)\. Justificação: (.*)$/, (p, e, j) => [
+    `Your vacation request (${p}) was ${{ aceite: 'approved', recusado: 'rejected' }[e]}. Justification: ${j}`,
+    `Tu solicitud de vacaciones (${p}) fue ${{ aceite: 'aceptada', recusado: 'rechazada' }[e]}. Justificación: ${j}`,
+    `Ваша заявка на отпуск (${p}) ${{ aceite: 'одобрена', recusado: 'отклонена' }[e]}. Обоснование: ${j}`]],
+  [/^O teu pedido de férias \((.+)\) foi cancelado por (.+)\. Motivo: (.*)$/, (p, a, m) => [
+    `Your vacation request (${p}) was cancelled by ${a}. Reason: ${m}`,
+    `Tu solicitud de vacaciones (${p}) fue cancelada por ${a}. Motivo: ${m}`,
+    `Ваша заявка на отпуск (${p}) отменена: ${a}. Причина: ${m}`]],
+  [/^(.+) cancelou o pedido de férias de (.+) \((.+)\)\.$/, (a, n, p) => [`${a} cancelled the vacation request of ${n} (${p}).`, `${a} canceló la solicitud de vacaciones de ${n} (${p}).`, `${a} отменил(а) заявку на отпуск сотрудника ${n} (${p}).`]],
+  [/^(.+) cancelou o pedido de férias \((.+)\)\.$/, (n, p) => [`${n} cancelled the vacation request (${p}).`, `${n} canceló la solicitud de vacaciones (${p}).`, `${n} отменил(а) заявку на отпуск (${p}).`]],
+  [/^Novo pedido de férias de (.+): (.+) a (.+)\.$/, (n, a, b) => [`New vacation request from ${n}: ${a} to ${b}.`, `Nueva solicitud de vacaciones de ${n}: del ${a} al ${b}.`, `Новая заявка на отпуск от ${n}: с ${a} по ${b}.`]],
+  [/^(.+) pediu (-?\d+) dia\(s\) para (.+)\. Motivo: (.*)$/, (a, d, c, m) => [`${a} requested ${d} day(s) for ${c}. Reason: ${m}`, `${a} pidió ${d} día(s) para ${c}. Motivo: ${m}`, `${a} запросил(а) дней: ${d} для ${c}. Причина: ${m}`]],
+  [/^O teu pedido de (-?\d+) dia\(s\) para (.+) foi (aceite|recusado)\.$/, (d, c, e) => [
+    `Your request for ${d} day(s) for ${c} was ${{ aceite: 'approved', recusado: 'rejected' }[e]}.`,
+    `Tu solicitud de ${d} día(s) para ${c} fue ${{ aceite: 'aceptada', recusado: 'rechazada' }[e]}.`,
+    `Ваш запрос на дни (${d}) для ${c}: ${{ aceite: 'одобрен', recusado: 'отклонён' }[e]}.`]],
+];
+
+const LANGS = ['pt', 'en', 'es', 'ru'];
+const NOMES = { pt: 'Português', en: 'English', es: 'Español', ru: 'Русский' };
+const MAPA = new Map(D.map((r) => [r[0], r]));
+let lang = 'pt';
+
+// tr(texto, i): traduz só pelo dicionário (i = 1 en, 2 es, 3 ru). Sem tradução → o próprio texto.
+function tr(pt, i) { const r = MAPA.get(pt); return r && r[i] ? r[i] : pt; }
+
+// Traduz um texto (sem espaços nas pontas) para o idioma atual
+function traduzir(pt) {
+  const i = LANGS.indexOf(lang);
+  if (i <= 0) return pt;
+  const r = MAPA.get(pt);
+  if (r) return r[i];
+  for (const [re, fn] of P) {
+    const m = re.exec(pt);
+    if (m) { const out = fn(...m.slice(1)); return out[i - 1]; }
+  }
+  return pt;
+}
+window.T = traduzir;
+window.UI_IDIOMA = () => lang;
+
+// Guarda o texto original (português) de cada nó e o último valor que escrevemos
+const memoTxt = new WeakMap();      // Text node → { pt, out }
+const memoAttr = new WeakMap();     // Element → { atributo: { pt, out } }
+const ATRIBUTOS = ['placeholder', 'title', 'aria-label'];
+
+function nosTexto(no) {
+  const r = /^(\s*)([\s\S]*?)(\s*)$/.exec(no.data);
+  return r;
+}
+function tratarTexto(no) {
+  if (!no.parentNode || /^(SCRIPT|STYLE)$/.test(no.parentNode.nodeName)) return;
+  let m = memoTxt.get(no);
+  if (!m || no.data !== m.out) m = { pt: no.data, out: no.data };   // texto novo (escrito pela aplicação)
+  const r = /^(\s*)([\s\S]*?)(\s*)$/.exec(m.pt);
+  const novo = lang === 'pt' || !r[2] ? m.pt : r[1] + traduzir(r[2]) + r[3];
+  m.out = novo;
+  memoTxt.set(no, m);
+  if (no.data !== novo) no.data = novo;
+}
+function tratarAtributos(el) {
+  let mm = memoAttr.get(el);
+  for (const a of ATRIBUTOS) {
+    if (!el.hasAttribute(a)) continue;
+    const atual = el.getAttribute(a);
+    if (!mm) { mm = {}; memoAttr.set(el, mm); }
+    let m = mm[a];
+    if (!m || atual !== m.out) m = { pt: atual, out: atual };
+    const novo = lang === 'pt' ? m.pt : traduzir(m.pt.trim()) === m.pt.trim() ? m.pt : traduzir(m.pt.trim());
+    m.out = novo; mm[a] = m;
+    if (atual !== novo) el.setAttribute(a, novo);
+  }
+}
+function varrer(raiz) {
+  if (raiz.nodeType === 3) { tratarTexto(raiz); return; }
+  if (raiz.nodeType !== 1) return;
+  tratarAtributos(raiz);
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) { if (n.nodeType === 3) tratarTexto(n); else tratarAtributos(n); }
+}
+
+const zonas = () => [document.getElementById('black-screen'), document.getElementById('toasts')].filter(Boolean);
+const obs = new MutationObserver((lista) => {
+  if (lang === 'pt') return;
+  for (const m of lista) {
+    if (m.type === 'childList') m.addedNodes.forEach(varrer);
+    else if (m.type === 'characterData') tratarTexto(m.target);
+    else if (m.type === 'attributes') tratarAtributos(m.target);
+  }
+});
+function vigiar() {
+  obs.disconnect();
+  zonas().forEach((z) => obs.observe(z, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATRIBUTOS }));
+}
+
+// confirm(): traduz a pergunta
+const confirmOriginal = window.confirm.bind(window);
+window.confirm = (msg) => confirmOriginal(traduzir(String(msg)));
+
+function definirIdioma(novo) {
+  if (LANGS.indexOf(novo) === -1) novo = 'pt';
+  lang = novo;
+  try { localStorage.setItem('ferias-idioma', novo); } catch (e) {}
+  document.documentElement.lang = novo;
+  const sel = document.getElementById('sel-idioma');
+  if (sel) sel.value = novo;
+  zonas().forEach(varrer);     // volta a escrever tudo no idioma escolhido (ou em português)
+  vigiar();
+}
+
+// Só a aplicação tem seletor; o login fica sempre em português.
+function iniciar() {
+  const sel = document.getElementById('sel-idioma');
+  sel.innerHTML = LANGS.map((l) => '<option value="' + l + '">' + NOMES[l] + '</option>').join('');
+  sel.addEventListener('change', () => definirIdioma(sel.value));
+  let guardado = 'pt';
+  try { guardado = localStorage.getItem('ferias-idioma') || 'pt'; } catch (e) {}
+  lang = LANGS.indexOf(guardado) === -1 ? 'pt' : guardado;
+  sel.value = lang;
+  zonas().forEach(varrer);
+  vigiar();
+  // lang do documento: a aplicação chama isto depois do login / no logout
+  window.UI_idioma = () => lang;
+}
+iniciar();
+</script>
 
 <!-- SCRIPTS — a ordem importa: primeiro a interface, depois o app.js -->
 <script type="module">
@@ -858,6 +1199,7 @@ UI.configurarPerfil = function (perfil, opcoesPerfil) {
   $('#th-just-meus').textContent = cargo === 'Chefe' ? 'Justificação do RH' : 'Justificação do chefe';
   $('#banner-ver-como').hidden = !o.verComo;
   if (o.verComo) { $('#ver-como-nome').textContent = (perfil.nome || '') + ' (' + cargo + ')'; $('.ver-como').hidden = true; }
+  document.documentElement.lang = window.UI_idioma ? window.UI_idioma() : 'pt';
   mostrarPainel(cargo === 'Colaborador' ? 'painel-ferias' : 'painel-equipa');
   if (['Admin', 'Chefe', 'Colaborador'].indexOf(cargo) === -1) {
     UI.toast('Cargo inválido na base de dados: "' + cargo + '". Tem de ser Admin, Chefe ou Colaborador.', 'erro');
@@ -866,6 +1208,7 @@ UI.configurarPerfil = function (perfil, opcoesPerfil) {
 
 UI.limpar = function () {
   UI.perfil = null;
+  document.documentElement.lang = 'pt';
   $('#user-nome').textContent = ''; $('#user-cargo').textContent = '';
   $$('.painel').forEach((p) => p.classList.remove('ativo'));
   $('#banner-ver-como').hidden = true; $('#notif-caixa').hidden = true;
@@ -1302,7 +1645,7 @@ UI.aoLimpar.push(() => {
 
 </script>
 
-<script type="module" src="./app.js?v=feriados"></script>
+<script type="module" src="./app.js?v=idiomas"></script>
 
 </body>
 </html>
