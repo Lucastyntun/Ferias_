@@ -36,6 +36,7 @@ let aVerComo = false;     // true quando o Admin está a ver como outra pessoa
 // 3) AJUDAS
 // ─────────────────────────────────────────────────────────────────────────────
 function alternarEcras(estaAutenticado) {
+  document.documentElement.classList.remove('a-restaurar');   // a sessão já foi decidida
   if (estaAutenticado) {
     loginScreen.style.display = 'none';
     blackScreen.style.display = 'block';

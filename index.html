@@ -16,6 +16,23 @@
       })();
     </script>
 
+    <!-- Se já há sessão neste separador, não mostrar o login enquanto o app.js a confirma
+         (evita o "pisca" do login ao dar F5). O app.js tira esta marca assim que decide o ecrã. -->
+    <script>
+      (function () {
+        try {
+          for (var i = 0; i < sessionStorage.length; i++) {
+            var k = sessionStorage.key(i);
+            if (/^sb-.*-auth-token$/.test(k)) {
+              document.documentElement.classList.add('a-restaurar');
+              setTimeout(function () { document.documentElement.classList.remove('a-restaurar'); }, 8000);   // segurança
+              break;
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
+
     <!-- ESTILO DO LOGIN: o original, igual ao que foi apresentado ao professor. Não mexer. -->
     <style>
         * {
@@ -138,6 +155,9 @@
 
 /* ============================ BASE DA APLICAÇÃO ============================ */
 #black-screen { background:var(--bg); color:var(--text); font-size:15px; line-height:1.45; }
+/* enquanto a sessão é confirmada ao recarregar: sem login à mostra, fundo neutro */
+html.a-restaurar #login-screen { display:none; }
+html.a-restaurar body { background:#080808; }
 #toasts { color:var(--text); font-size:15px; }
 
 /* :where(...) deixa estas regras "fracas" para as classes (.btn, .btn-pequeno...) as poderem sobrepor */
@@ -1645,7 +1665,7 @@ UI.aoLimpar.push(() => {
 
 </script>
 
-<script type="module" src="./app.js?v=idiomas"></script>
+<script type="module" src="./app.js?v=semflash"></script>
 
 </body>
 </html>
