@@ -157,7 +157,17 @@
 #black-screen { background:var(--bg); color:var(--text); font-size:15px; line-height:1.45; }
 /* enquanto a sessão é confirmada ao recarregar: sem login à mostra, fundo neutro */
 html.a-restaurar #login-screen { display:none; }
-html.a-restaurar body { background:#080808; }
+html.a-restaurar body { background:var(--bg); }
+html.a-restaurar #black-screen { display:block; }
+html.a-restaurar #black-screen > :not(.topbar) { display:none; }
+html.a-restaurar .topbar > * { visibility:hidden; }
+html.a-restaurar #black-screen::after {
+  content:''; display:block; height:260px; margin:28px 20px; border-radius:12px;
+  background:linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%) 0 0 / 200% 100%;
+  animation:a-carregar 1.2s ease-in-out infinite;
+}
+@keyframes a-carregar { to { background-position:-200% 0; } }
+@media (prefers-reduced-motion: reduce) { html.a-restaurar #black-screen::after { animation:none; } }
 #toasts { color:var(--text); font-size:15px; }
 
 /* :where(...) deixa estas regras "fracas" para as classes (.btn, .btn-pequeno...) as poderem sobrepor */
